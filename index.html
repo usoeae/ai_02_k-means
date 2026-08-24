@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>K-means 군집화 시뮬레이터</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* Custom scrollbar for control panels */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
+
+    <!-- Header -->
+    <header class="bg-indigo-600 text-white shadow-md">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <i class="fa-solid fa-people-group text-2xl"></i>
+                <h1 class="text-xl font-bold tracking-tight">K-means 끼리끼리 모이기(군집화) 시뮬레이터</h1>
+            </div>
+            <div class="text-xs sm:text-sm bg-indigo-700/60 px-3 py-1.5 rounded-lg border border-indigo-500/30">
+                인공지능(AI)이 데이터를 그룹짓는 방법 배우기
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        <!-- Left / Top Panel: Canvas Container -->
+        <div class="lg:col-span-2 flex flex-col gap-4">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 relative flex flex-col items-center justify-center min-h-[400px]">
+                
+                <!-- Canvas Element -->
+                <div class="relative w-full aspect-square max-w-[550px] max-h-[550px]">
+                    <canvas id="kmeansCanvas" class="w-full h-full bg-slate-50 border border-slate-200 rounded-lg cursor-crosshair shadow-inner"></canvas>
+                    
+                    <!-- Overlay Info Badge -->
+                    <div id="stepBadge" class="absolute top-3 left-3 bg-white/90 backdrop-blur-sm border border-slate-200 shadow-sm px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                        <span id="stepBadgeText">시작 준비 완료</span>
+                    </div>
+                </div>
+
+                <!-- Color Legend -->
+                <div id="clusterLegend" class="flex flex-wrap gap-3 mt-4 justify-center text-xs font-medium">
+                    <!-- Legend items dynamically inserted -->
+                </div>
+            </div>
+
+            <!-- Controller Bar -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <button id="btnPrev" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:hover:bg-slate-100 text-slate-700 font-medium rounded-lg text-sm transition-colors flex items-center gap-1.5">
+                        <i class="fa-solid fa-rotate-left"></i> 처음으로
+                    </button>
+                    <button id="btnStep" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg text-sm shadow-sm transition-all flex items-center gap-2">
+                        <span>다음 단계</span>
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button id="btnAutoPlay" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg text-sm shadow-sm transition-all flex items-center gap-1.5">
+                        <i class="fa-solid fa-play" id="playIcon"></i>
+                        <span id="playText">자동 실행</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right / Bottom Panel: Controls & Step Explanation -->
+        <div class="flex flex-col gap-6">
+            
+            <!-- Controls Box -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col gap-5">
+                <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2 flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-indigo-500"></i> 모임 조건 설정하기
+                </h2>
+
+                <!-- K Selection -->
+                <div class="space-y-2">
+                    <div class="flex justify-between text-sm font-medium">
+                        <label for="kSelect" class="text-slate-700">만들 모임의 개수 ($K$):</label>
+                        <span id="kValue" class="text-indigo-600 font-bold">3개 모임</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <input type="range" id="kSelect" min="2" max="5" value="3" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+                    </div>
+                    <p class="text-[11px] text-slate-500">* 몇 개의 그룹(조)으로 나눌지 정해보세요.</p>
+                </div>
+
+                <!-- Preset Dataset Selection -->
+                <div class="space-y-2">
+                    <label class="text-sm font-medium text-slate-700 block">학생들(데이터)의 위치 모양:</label>
+                    <div class="grid grid-cols-2 gap-2 text-xs">
+                        <button data-dataset="blobs3" class="dataset-btn px-3 py-2 border rounded-lg hover:border-indigo-500 text-center font-medium bg-indigo-50/50 border-indigo-500 text-indigo-700">
+                            3개 뭉치 모양
+                        </button>
+                        <button data-dataset="blobs4" class="dataset-btn px-3 py-2 border border-slate-200 rounded-lg hover:border-indigo-500 text-center font-medium text-slate-600">
+                            4개 뭉치 모양
+                        </button>
+                        <button data-dataset="random" class="dataset-btn px-3 py-2 border border-slate-200 rounded-lg hover:border-indigo-500 text-center font-medium text-slate-600">
+                            고르게 흩어진 모양
+                        </button>
+                        <button data-dataset="custom" class="dataset-btn px-3 py-2 border border-slate-200 rounded-lg hover:border-indigo-500 text-center font-medium text-slate-600">
+                            내가 직접 클릭해서 찍기
+                        </button>
+                    </div>
+                    <p id="customTip" class="text-[11px] text-indigo-600 font-medium mt-1 hidden">💡 화면(화이트보드)을 클릭해 학생(점)을 직접 배치해 보세요!</p>
+                </div>
+
+                <!-- Speed Slider -->
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs font-medium text-slate-600">
+                        <span>자동 실행 속도</span>
+                        <span id="speedValue">1.0초</span>
+                    </div>
+                    <input type="range" id="speedSelect" min="300" max="2000" step="100" value="1000" class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+                </div>
+
+                <!-- Regenerate Data Button -->
+                <button id="btnRegenerate" class="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-arrows-rotate"></i> 학생들 위치 새로 섞기
+                </button>
+            </div>
+
+            <!-- Principle & Step Description Box -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex-1 flex flex-col">
+                <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2 flex items-center gap-2">
+                    <i class="fa-solid fa-graduation-cap text-amber-500"></i> 지금 무슨 일이 일어나고 있나요?
+                </h2>
+
+                <div class="mt-4 flex-1 flex flex-col justify-between">
+                    <div>
+                        <div id="stepTitle" class="text-sm font-bold text-indigo-600 mb-1">
+                            준비 단계
+                        </div>
+                        <p id="stepDescription" class="text-xs text-slate-600 leading-relaxed mb-4">
+                            [데이터 준비] 아래 '다음 단계' 버튼을 누르면 AI가 임의로 모임 대표(X표시 반장)를 정합니다.
+                        </p>
+                    </div>
+
+                    <!-- Algorithm Summary Cards -->
+                    <div class="bg-indigo-50/60 border border-indigo-100 rounded-lg p-3 text-xs space-y-2">
+                        <div class="font-semibold text-indigo-900 flex items-center gap-1.5">
+                            <i class="fa-solid fa-lightbulb text-amber-500"></i> K-means 아주 쉬운 4단계 원리
+                        </div>
+                        <ol class="list-decimal list-inside text-indigo-950 space-y-1.5 text-[11px]">
+                            <li><strong class="text-indigo-700">반장 뽑기:</strong> $K$명의 반장(대표점)을 아무 곳에나 세웁니다.</li>
+                            <li><strong class="text-indigo-700">모임 정하기:</strong> 각 학생은 가장 가까운 반장 조에 들어갑니다.</li>
+                            <li><strong class="text-indigo-700">반장 이동:</strong> 반장은 자기 조원들의 딱 한가운데로 이동합니다.</li>
+                            <li><strong class="text-indigo-700">반복과 완성:</strong> 더 이상 반장이 이동하지 않을 때까지 반복!</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-3 text-center text-xs text-slate-500">
+        K-means 군집화 인공지능 쉬운 시뮬레이터 &copy; 2026
+    </footer>
+
+    <!-- Logic Script -->
+    <script>
+        // Palette for K clusters
+        const CLUSTER_COLORS = [
+            { main: '#ef4444', light: '#fca5a5', name: '빨강 조' },
+            { main: '#3b82f6', light: '#93c5fd', name: '파랑 조' },
+            { main: '#10b981', light: '#6ee7b7', name: '초록 조' },
+            { main: '#f59e0b', light: '#fcd34d', name: '노랑 조' },
+            { main: '#8b5cf6', light: '#c4b5fd', name: '보라 조' }
+        ];
+
+        // State variables
+        let k = 3;
+        let points = []; // [{x, y, cluster}]
+        let centroids = []; // [{x, y}]
+        let prevCentroids = [];
+        let step = 0; // 0: init, 1: centroids placed, 2: assigned, 3: updated...
+        let isConverged = false;
+        let isAutoPlaying = false;
+        let autoPlayTimer = null;
+        let datasetType = 'blobs3';
+        let autoPlaySpeed = 1000;
+
+        // Canvas element
+        const canvas = document.getElementById('kmeansCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // DOM elements
+        const kSelect = document.getElementById('kSelect');
+        const kValue = document.getElementById('kValue');
+        const btnStep = document.getElementById('btnStep');
+        const btnPrev = document.getElementById('btnPrev');
+        const btnAutoPlay = document.getElementById('btnAutoPlay');
+        const btnRegenerate = document.getElementById('btnRegenerate');
+        const stepTitle = document.getElementById('stepTitle');
+        const stepDescription = document.getElementById('stepDescription');
+        const stepBadgeText = document.getElementById('stepBadgeText');
+        const clusterLegend = document.getElementById('clusterLegend');
+        const speedSelect = document.getElementById('speedSelect');
+        const speedValue = document.getElementById('speedValue');
+        const customTip = document.getElementById('customTip');
+        const datasetBtns = document.querySelectorAll('.dataset-btn');
+
+        // Resize Canvas dynamically
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            draw();
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Initialize Simulator
+        function init() {
+            k = parseInt(kSelect.value);
+            kValue.innerText = `${k}개 모임`;
+            step = 0;
+            isConverged = false;
+            stopAutoPlay();
+            generateData();
+            updateLegend();
+            updateUI();
+            draw();
+        }
+
+        // Generate Dataset according to current choice
+        function generateData() {
+            points = [];
+            centroids = [];
+            prevCentroids = [];
+            step = 0;
+            isConverged = false;
+
+            const width = canvas.width || 400;
+            const height = canvas.height || 400;
+            const padding = 40;
+
+            if (datasetType === 'blobs3' || datasetType === 'blobs4') {
+                const numBlobs = datasetType === 'blobs3' ? 3 : 4;
+                const centers = [];
+                for (let i = 0; i < numBlobs; i++) {
+                    const angle = (i / numBlobs) * Math.PI * 2;
+                    const r = Math.min(width, height) * 0.28;
+                    centers.push({
+                        x: width / 2 + r * Math.cos(angle),
+                        y: height / 2 + r * Math.sin(angle)
+                    });
+                }
+
+                centers.forEach(center => {
+                    const count = 30 + Math.floor(Math.random() * 15);
+                    for (let i = 0; i < count; i++) {
+                        const u = Math.random() + Math.random();
+                        const r = (u > 1 ? 2 - u : u) * 45;
+                        const theta = Math.random() * Math.PI * 2;
+                        points.push({
+                            x: Math.min(Math.max(padding, center.x + r * Math.cos(theta)), width - padding),
+                            y: Math.min(Math.max(padding, center.y + r * Math.sin(theta)), height - padding),
+                            cluster: -1
+                        });
+                    }
+                });
+            } else if (datasetType === 'random') {
+                const count = 120;
+                for (let i = 0; i < count; i++) {
+                    points.push({
+                        x: padding + Math.random() * (width - 2 * padding),
+                        y: padding + Math.random() * (height - 2 * padding),
+                        cluster: -1
+                    });
+                }
+            } else if (datasetType === 'custom') {
+                // Keep points empty for custom creation
+            }
+        }
+
+        // Add custom point on click
+        canvas.addEventListener('click', (e) => {
+            if (datasetType !== 'custom' && step > 0) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            if (step === 0) {
+                points.push({ x, y, cluster: -1 });
+                draw();
+            }
+        });
+
+        // Initialize centroids
+        function placeInitialCentroids() {
+            centroids = [];
+            if (points.length === 0) return;
+
+            // Randomly select K points from existing points for better visual results
+            const shuffled = [...points].sort(() => 0.5 - Math.random());
+            for (let i = 0; i < Math.min(k, shuffled.length); i++) {
+                centroids.push({
+                    x: shuffled[i].x,
+                    y: shuffled[i].y
+                });
+            }
+        }
+
+        // Assign points to nearest centroid
+        function assignClusters() {
+            let changed = false;
+
+            points.forEach(p => {
+                let minDist = Infinity;
+                let nearestIndex = -1;
+
+                centroids.forEach((c, idx) => {
+                    const dist = Math.hypot(p.x - c.x, p.y - c.y);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        nearestIndex = idx;
+                    }
+                });
+
+                if (p.cluster !== nearestIndex) {
+                    p.cluster = nearestIndex;
+                    changed = true;
+                }
+            });
+
+            return changed;
+        }
+
+        // Update Centroids to mean position
+        function updateCentroids() {
+            prevCentroids = centroids.map(c => ({ ...c }));
+            let moved = false;
+
+            for (let i = 0; i < k; i++) {
+                const clusterPoints = points.filter(p => p.cluster === i);
+                if (clusterPoints.length > 0) {
+                    const meanX = clusterPoints.reduce((sum, p) => sum + p.x, 0) / clusterPoints.length;
+                    const meanY = clusterPoints.reduce((sum, p) => sum + p.y, 0) / clusterPoints.length;
+
+                    // Check if moved significantly
+                    if (Math.hypot(centroids[i].x - meanX, centroids[i].y - meanY) > 0.01) {
+                        moved = true;
+                    }
+
+                    centroids[i] = { x: meanX, y: meanY };
+                }
+            }
+
+            return moved;
+        }
+
+        // Next Step Executer
+        function nextStep() {
+            if (points.length === 0) {
+                alert('학생(데이터 점)이 없습니다! 화면을 클릭해 점을 추가하거나 패턴을 선택해주세요.');
+                stopAutoPlay();
+                return;
+            }
+
+            if (isConverged) {
+                stopAutoPlay();
+                return;
+            }
+
+            if (step === 0) {
+                // Step 1: Place Centroids
+                placeInitialCentroids();
+                step = 1;
+            } else if (step % 2 === 1) {
+                // Step 2, 4, 6... : Assign clusters
+                const changed = assignClusters();
+                step++;
+            } else {
+                // Step 3, 5, 7... : Update Centroids
+                const moved = updateCentroids();
+                if (!moved) {
+                    isConverged = true;
+                    stopAutoPlay();
+                } else {
+                    step++;
+                }
+            }
+
+            updateUI();
+            draw();
+        }
+
+        // Render Legend
+        function updateLegend() {
+            clusterLegend.innerHTML = '';
+            for (let i = 0; i < k; i++) {
+                const color = CLUSTER_COLORS[i % CLUSTER_COLORS.length];
+                const item = document.createElement('div');
+                item.className = 'flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200';
+                item.innerHTML = `
+                    <span class="w-3 h-3 rounded-full inline-block" style="background-color: ${color.main};"></span>
+                    <span class="text-slate-600 font-medium">${i + 1}번 조 (${color.name})</span>
+                `;
+                clusterLegend.appendChild(item);
+            }
+        }
+
+        // Update Text & UI Status
+        function updateUI() {
+            btnStep.disabled = isConverged;
+
+            if (isConverged) {
+                stepBadgeText.innerText = `완성! (총 ${Math.floor(step / 2)}번 만에 완성)`;
+                stepTitle.innerText = "🎉 끼리끼리 모이기 완성!";
+                stepDescription.innerHTML = `더 이상 반장(X표시)의 위치가 바뀌지 않습니다! AI가 학생들을 가장 완벽하게 ${k}개의 모임으로 나누었습니다.<br><br><b>💡 생각해보기:</b> 상단의 '만들 모임의 개수(K)'를 바꿔서 다시 실행해보면 어떻게 될까요?`;
+            } else if (step === 0) {
+                stepBadgeText.innerText = "1단계: 학생 배치 중";
+                stepTitle.innerText = "1. 학생(데이터)들이 모여있어요";
+                stepDescription.innerText = "아직은 아무도 무슨 조인지 모릅니다. '다음 단계'를 눌러 무작위로 임시 반장(X표시)을 지정해볼까요?";
+            } else if (step === 1) {
+                stepBadgeText.innerText = "2단계: 임시 반장 선택";
+                stepTitle.innerText = "2. 무작위로 임시 반장(X) 깃발을 꽂았어요!";
+                stepDescription.innerText = `화면에 ${k}개의 X표시 반장(대표점)이 생겼습니다. 이제 학생들은 자기 위치에서 가장 가까운 반장이 누군지 거리를 재기 시작합니다.`;
+            } else if (step % 2 === 0) {
+                const iter = step / 2;
+                stepBadgeText.innerText = `${iter}번째 시도: 가장 가까운 조 찾기`;
+                stepTitle.innerText = `3. [${iter}번째] "가장 가까운 반장 조로 들어가자!"`;
+                stepDescription.innerText = `모든 학생 점들이 자기에게 가장 가까이 있는 반장의 색깔 옷으로 갈아입었습니다. 같은 색깔끼리 한 조가 됩니다!`;
+            } else {
+                const iter = Math.floor(step / 2);
+                stepBadgeText.innerText = `${iter}번째 시도: 반장 위치 이동`;
+                stepTitle.innerText = `4. [${iter}번째] "반장님, 우리 조 한가운데로 이동하세요!"`;
+                stepDescription.innerText = `반장(X표시)들이 책임감을 느끼고 자기 조원(같은 색 점)들의 '진짜 한가운데(평균 위치)'로 점프해서 이동했습니다. (점선이 이동 경로입니다)`;
+            }
+        }
+
+        // Main Draw Function
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. Draw connection lines from centroid to updated position if moving
+            if (step % 2 === 1 && step > 1 && prevCentroids.length === k) {
+                for (let i = 0; i < k; i++) {
+                    ctx.beginPath();
+                    ctx.setLineDash([4, 4]);
+                    ctx.moveTo(prevCentroids[i].x, prevCentroids[i].y);
+                    ctx.lineTo(centroids[i].x, centroids[i].y);
+                    ctx.strokeStyle = '#94a3b8';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            }
+
+            // 2. Draw Data Points
+            points.forEach(p => {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+
+                if (p.cluster === -1) {
+                    ctx.fillStyle = '#64748b'; // unassigned dark grey
+                } else {
+                    const color = CLUSTER_COLORS[p.cluster % CLUSTER_COLORS.length];
+                    ctx.fillStyle = color.main;
+                }
+
+                ctx.fill();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+            });
+
+            // 3. Draw Centroids (X mark for Class Leaders)
+            centroids.forEach((c, idx) => {
+                const color = CLUSTER_COLORS[idx % CLUSTER_COLORS.length];
+
+                // Outer aura ring
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, 16, 0, Math.PI * 2);
+                ctx.fillStyle = color.light + '77'; // transparent fill
+                ctx.fill();
+
+                // Centroid Marker (X)
+                ctx.lineWidth = 5;
+                ctx.strokeStyle = '#ffffff';
+                drawX(c.x, c.y, 9);
+
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = color.main;
+                drawX(c.x, c.y, 9);
+            });
+        }
+
+        // Helper to draw X for Centroids
+        function drawX(x, y, size) {
+            ctx.beginPath();
+            ctx.moveTo(x - size, y - size);
+            ctx.lineTo(x + size, y + size);
+            ctx.moveTo(x + size, y - size);
+            ctx.lineTo(x - size, y + size);
+            ctx.stroke();
+        }
+
+        // AutoPlay Controls
+        function toggleAutoPlay() {
+            if (isAutoPlaying) {
+                stopAutoPlay();
+            } else {
+                startAutoPlay();
+            }
+        }
+
+        function startAutoPlay() {
+            if (isConverged) return;
+            isAutoPlaying = true;
+            document.getElementById('playIcon').className = 'fa-solid fa-pause';
+            document.getElementById('playText').innerText = '일시 정지';
+            btnAutoPlay.classList.replace('bg-emerald-600', 'bg-amber-600');
+            btnAutoPlay.classList.replace('hover:bg-emerald-700', 'hover:bg-amber-700');
+
+            nextStep();
+            autoPlayTimer = setInterval(() => {
+                if (isConverged) {
+                    stopAutoPlay();
+                } else {
+                    nextStep();
+                }
+            }, autoPlaySpeed);
+        }
+
+        function stopAutoPlay() {
+            isAutoPlaying = false;
+            if (autoPlayTimer) clearInterval(autoPlayTimer);
+            document.getElementById('playIcon').className = 'fa-solid fa-play';
+            document.getElementById('playText').innerText = '자동 실행';
+            btnAutoPlay.classList.replace('bg-amber-600', 'bg-emerald-600');
+            btnAutoPlay.classList.replace('hover:bg-amber-700', 'hover:bg-emerald-700');
+        }
+
+        // Event Listeners
+        kSelect.addEventListener('input', (e) => {
+            k = parseInt(e.target.value);
+            kValue.innerText = `${k}개 모임`;
+            init();
+        });
+
+        speedSelect.addEventListener('input', (e) => {
+            autoPlaySpeed = parseInt(e.target.value);
+            speedValue.innerText = `${(autoPlaySpeed / 1000).toFixed(1)}초`;
+            if (isAutoPlaying) {
+                stopAutoPlay();
+                startAutoPlay();
+            }
+        });
+
+        btnStep.addEventListener('click', nextStep);
+        btnPrev.addEventListener('click', init);
+        btnRegenerate.addEventListener('click', init);
+        btnAutoPlay.addEventListener('click', toggleAutoPlay);
+
+        datasetBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                datasetBtns.forEach(b => {
+                    b.classList.remove('bg-indigo-50/50', 'border-indigo-500', 'text-indigo-700');
+                    b.classList.add('border-slate-200', 'text-slate-600');
+                });
+
+                const target = e.currentTarget;
+                target.classList.remove('border-slate-200', 'text-slate-600');
+                target.classList.add('bg-indigo-50/50', 'border-indigo-500', 'text-indigo-700');
+
+                datasetType = target.dataset.dataset;
+                customTip.classList.toggle('hidden', datasetType !== 'custom');
+                init();
+            });
+        });
+
+        // Initialize on Load
+        window.onload = () => {
+            resizeCanvas();
+            init();
+        };
+    </script>
+</body>
+</html>
